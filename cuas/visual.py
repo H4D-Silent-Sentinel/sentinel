@@ -73,14 +73,27 @@ def parse_visual(raw: bytes | str, frame: LocalFrame, fixed_cams: dict | None = 
     return out
 
 
+def sensor_last_seen(source_times: dict) -> dict:
+    return {
+        name: max((stamp for source, stamp in source_times.items()
+                   if source.startswith(name + ":")), default=None)
+        for name in ("radar", "visual")
+    }
+
+
 def make_cue(track: dict, frame: LocalFrame, t: float | None = None) -> bytes:
+    now = time.time() if t is None else t
+    seen = sensor_last_seen(track.get("source_times", {}))
     lat, lon = frame.to_ll(track["e"], track["n"])
     msg = {
-        "v": SCHEMA_VERSION, "type": "cue", "t": t or time.time(), "track_id": track["id"],
+        "v": SCHEMA_VERSION, "type": "cue", "t": now, "track_id": track["id"],
         "lat": round(lat, 7), "lon": round(lon, 7), "alt_m": round(track["alt_m"], 1),
         "sigma_m": round(track["sigma_m"], 1), "vel_e": round(track["ve"], 2), "vel_n": round(track["vn"], 2),
         "f0_hz": None if track["f0"] is None else round(track["f0"], 1),
         "confirmed": track["confirmed"], "sources": track["sources"],
+        "last_radar_seen": seen["radar"], "last_visual_seen": seen["visual"],
+        "radar_age_s": None if seen["radar"] is None else max(0, now - seen["radar"]),
+        "visual_age_s": None if seen["visual"] is None else max(0, now - seen["visual"]),
     }
     return json.dumps(msg, separators=(",", ":")).encode()
 

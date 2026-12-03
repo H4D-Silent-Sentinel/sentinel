@@ -200,5 +200,6 @@ class Tracker:
                             cov=P[:2, :2].tolist(), sigma_m=float(np.sqrt(np.trace(P[:2, :2]) / 2)),
                             alt_m=tr.alt_m, confirmed=tr.confirmed, f0=tr.f0, label=tr.label,
                             coast_s=t - tr.last_update, sources=sorted(tr.sources),
+                            source_times=dict(tr.sources),
                             history=[(e, n) for _, e, n in tr.history[-60:]]))
         return out
