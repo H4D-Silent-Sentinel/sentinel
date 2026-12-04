@@ -107,8 +107,13 @@ class Tracker:
             S = H @ P @ H.T + R
             y = z - H @ x
             d2 = float(y @ np.linalg.solve(S, y))
-            if d2 < best_d2:
-                best, best_d2 = tr, d2
+            if d2 >= GATE_POS:
+                continue
+            # most likely track, not merely the nearest in its own sigmas: a vague track (big S) would
+            # otherwise soak up reports that belong to a sharp one
+            cost = d2 + math.log(np.linalg.det(S))
+            if best is None or cost < best_d2:
+                best, best_d2 = tr, cost
         if best is None:
             if not can_init:
                 return None
@@ -151,8 +156,11 @@ class Tracker:
             S = float((H @ P @ H.T)[0, 0]) + r2
             y = wrap_pi(z - math.atan2(de, dn))
             d2 = y * y / S
-            if d2 < best_d2:
-                best, best_d2 = tr, d2
+            if d2 >= GATE_BRG:
+                continue
+            cost = d2 + math.log(S)  # most likely track (see update_position)
+            if best is None or cost < best_d2:
+                best, best_d2 = tr, cost
         if best is None:
             return None
         tr = best
@@ -182,8 +190,41 @@ class Tracker:
         del tr.history[:-300]
 
     # -- housekeeping ----------------------------------------------------------
-    def prune(self, t: float) -> list[Track]:
+    def merge(self, t: float) -> list[Track]:
+        """Fold tracks that are the same drone into one: positions statistically the same
+        (chi-square gate on the difference, both covariances) and rotor tones compatible.
+        The older track keeps its id; states are fused by their covariances."""
         gone = []
+        H = np.zeros((2, 4)); H[0, 0] = H[1, 1] = 1
+        ids = sorted(self.tracks)
+        for i, a_id in enumerate(ids):
+            a = self.tracks.get(a_id)
+            if a is None:
+                continue
+            for b_id in ids[i + 1:]:
+                b = self.tracks.get(b_id)
+                if b is None or (a.f0 and b.f0 and abs(math.log(a.f0 / b.f0)) > F0_ASSOC_TOL):
+                    continue
+                xa, Pa = self._predicted(a, t)
+                xb, Pb = self._predicted(b, t)
+                S = H @ (Pa + Pb) @ H.T
+                y = H @ (xa - xb)
+                if float(y @ np.linalg.solve(S, y)) >= GATE_POS / 2:
+                    continue
+                Ps = Pa + Pb
+                a.x = xa + Pa @ np.linalg.solve(Ps, xb - xa)
+                a.P = Pa - Pa @ np.linalg.solve(Ps, Pa)
+                a.t = t
+                a.hits += b.hits
+                a.last_update = max(a.last_update, b.last_update)
+                for src, st in b.sources.items():
+                    a.sources[src] = max(a.sources.get(src, st), st)
+                a.f0 = a.f0 or b.f0
+                gone.append(self.tracks.pop(b_id))
+        return gone
+
+    def prune(self, t: float) -> list[Track]:
+        gone = self.merge(t)
         for tid, tr in list(self.tracks.items()):
             _, P = self._predicted(tr, t)
             coast = t - tr.last_update

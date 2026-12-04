@@ -74,10 +74,11 @@ def parse_visual(raw: bytes | str, frame: LocalFrame, fixed_cams: dict | None = 
 
 
 def sensor_last_seen(source_times: dict) -> dict:
+    """Newest report time per sensor kind: radar, visual (cameras), acoustic (the node network)."""
     return {
         name: max((stamp for source, stamp in source_times.items()
-                   if source.startswith(name + ":")), default=None)
-        for name in ("radar", "visual")
+                   if source == name or source.startswith(name + ":")), default=None)
+        for name in ("radar", "visual", "acoustic")
     }
 
 
@@ -94,6 +95,9 @@ def make_cue(track: dict, frame: LocalFrame, t: float | None = None) -> bytes:
         "last_radar_seen": seen["radar"], "last_visual_seen": seen["visual"],
         "radar_age_s": None if seen["radar"] is None else max(0, now - seen["radar"]),
         "visual_age_s": None if seen["visual"] is None else max(0, now - seen["visual"]),
+        # without this a microphones-only track looked as old as its last radar sighting, and a chaser
+        # dropped a fresh acoustic cue as stale
+        "acoustic_age_s": None if seen["acoustic"] is None else max(0, now - seen["acoustic"]),
     }
     return json.dumps(msg, separators=(",", ":")).encode()
 
