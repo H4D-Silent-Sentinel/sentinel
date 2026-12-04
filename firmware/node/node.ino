@@ -205,9 +205,11 @@ void setup() {
   raw1 = (int32_t *)heap_caps_malloc(HOP * 2 * sizeof(int32_t), MALLOC_CAP_INTERNAL);
   for (int c = 0; c < N_CH; c++) mic[c] = (float *)heap_caps_malloc(HOP * sizeof(float), MALLOC_CAP_INTERNAL);
   if (!raw0 || !raw1 || !mic[0] || !mic[1] || !mic[2] || !mic[3]) fault("out of memory");
-  if (!det.begin()) fault("detector init");
   if (!i2s_open(I2S_NUM_0, PIN_I2S0_BCLK, PIN_I2S0_WS, PIN_I2S0_DIN, &rx0)) fault("I2S bus 0");
   if (!i2s_open(I2S_NUM_1, PIN_I2S1_BCLK, PIN_I2S1_WS, PIN_I2S1_DIN, &rx1)) fault("I2S bus 1");
+  // I2S DMA buffers must be in internal RAM; open both buses before the detector,
+  // which takes internal RAM first and falls back to PSRAM.
+  if (!det.begin()) fault("detector init");
 
   SPI.begin(PIN_LORA_SCK, PIN_LORA_MISO, PIN_LORA_MOSI, PIN_LORA_CS);
   LoRa.setSPI(SPI);
