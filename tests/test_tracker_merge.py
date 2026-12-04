@@ -30,3 +30,11 @@ def test_report_goes_to_the_likely_track_not_the_vague_one():
     vague.P = np.eye(4) * 2500.0  # a ghost that has coasted: 50 m sigma
     got = tk.update_position((8.0, 0.0), np.eye(2) * 9.0, 0.2, source="acoustic")
     assert got is sharp
+
+
+def test_stray_plot_far_from_a_coasting_track_starts_its_own():
+    tk = Tracker()
+    tr = tk.update_position((0.0, 0.0), np.eye(2) * 9.0, 0.0, source="radar:r1")
+    tr.P = np.eye(4) * 150.0 ** 2  # coasted a long time: 150 m sigma, a chi-square gate of ~550 m
+    got = tk.update_position((200.0, 0.0), np.eye(2) * 9.0, 1.0, source="radar:r1")
+    assert got is not tr

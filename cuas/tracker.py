@@ -25,6 +25,8 @@ import numpy as np
 from .geo import wrap_pi
 
 GATE_POS = 13.8  # chi² 2 dof, 99.9 %
+GATE_MAX_M = 75.0  # never associate a report farther than this from a track, however uncertain it has become:
+                   # a long-coasting track's gate otherwise grows until stray radar plots "become" the drone
 GATE_BRG = 10.8  # chi² 1 dof, 99.9 %
 SIGMA_ACCEL = 3.0  # m/s², manoeuvre noise
 INIT_VEL_SIGMA = 15.0
@@ -106,6 +108,8 @@ class Tracker:
             x, P = self._predicted(tr, t)
             S = H @ P @ H.T + R
             y = z - H @ x
+            if math.hypot(y[0], y[1]) > GATE_MAX_M + 3 * math.sqrt(max(R[0, 0], R[1, 1])):
+                continue
             d2 = float(y @ np.linalg.solve(S, y))
             if d2 >= GATE_POS:
                 continue
